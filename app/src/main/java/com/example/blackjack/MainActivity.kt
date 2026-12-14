@@ -47,3 +47,24 @@ fun check(int: Int): Boolean {
 
 @Composable
 fun TitleScreen(){}
+
+@Composable
+fun GameScreen(){
+    val cardList = arrayListOf<Int>().apply {
+        repeat(4) { // 4 suits
+            add(1) // ace is one cuz im not doing that
+            addAll(2..10)
+            repeat(3) { add(10) }
+        }
+    }
+    val dealerList = arrayListOf<Int>()
+    val playerList = arrayListOf<Int>()
+    // player turn
+    when (turn.player){
+
+        turn.dealer -> TODO()
+        turn.player -> TODO()
+    }
+
+}
+
