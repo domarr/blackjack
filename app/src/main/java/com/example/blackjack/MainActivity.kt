@@ -13,7 +13,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.blackjack.ui.theme.BlackjackTheme
-
+enum class turn { player, dealer}
 class DataManager : ViewModel()
 
 class MainActivity : ComponentActivity() {
