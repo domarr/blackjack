@@ -12,6 +12,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModel
@@ -23,11 +27,12 @@ import androidx.navigation.compose.rememberNavController
 import com.example.blackjack.ui.theme.BlackjackTheme
 import kotlin.random.Random
 import kotlin.random.nextInt
+import kotlin.ranges.until
 
 enum class Turn { PLAYER, DEALER }
 
 class DataManager : ViewModel() {
-    val cardList: MutableList<Int> = mutableListOf<Int>().apply {
+    val cardList = mutableStateListOf<Int>().apply {
         repeat(4) { // 4 suits
             add(1) // ace = 1
             addAll(2..10)
@@ -35,9 +40,17 @@ class DataManager : ViewModel() {
         }
         shuffle()
     }
-    val dealerList = mutableListOf<Int>()
-    val playerList = mutableListOf<Int>()
-    var currentTurn = Turn.PLAYER
+    val dealerList = mutableStateListOf<Int>()
+    val playerList = mutableStateListOf<Int>()
+    var currentTurn by mutableStateOf(Turn.PLAYER)
+        private set
+
+    fun drawPlayerCard() {
+        if (cardList.isEmpty()) return
+        val index = Random.nextInt(0 until cardList.size)
+        val drawnCard = cardList.removeAt(index)
+        playerList.add(drawnCard)
+    }
 }
 
 class MainActivity : ComponentActivity() {
@@ -106,15 +119,10 @@ fun GameScreen(
         Text(text = "Player cards: ${dataManager.playerList}")
         Text(text = "Dealer cards: ${dataManager.dealerList}")
         Text(text = "Deck remaining: ${dataManager.cardList.size}")
-        Button(onClick = { navController.navigate("title")}) {
+        Button(onClick = { navController.navigate("title") }) {
             Text(text = "Back to Title")
         }
-        Button(onClick = {
-            val r = Random
-            val num = r.nextInt(0..dataManager.cardList.size)
-            dataManager.playerList.add(dataManager.cardList[num])
-            dataManager.cardList.remove(num)
-        }) {
+        Button(onClick = { dataManager.drawPlayerCard() }) {
             Text(text = "draw")
         }
     }
