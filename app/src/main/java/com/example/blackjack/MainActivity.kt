@@ -21,6 +21,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.blackjack.ui.theme.BlackjackTheme
+import kotlin.random.Random
+import kotlin.random.nextInt
 
 enum class Turn { PLAYER, DEALER }
 
@@ -106,6 +108,14 @@ fun GameScreen(
         Text(text = "Deck remaining: ${dataManager.cardList.size}")
         Button(onClick = { navController.navigate("title")}) {
             Text(text = "Back to Title")
+        }
+        Button(onClick = {
+            val r = Random
+            val num = r.nextInt(0..dataManager.cardList.size)
+            dataManager.playerList.add(dataManager.cardList[num])
+            dataManager.cardList.remove(num)
+        }) {
+            Text(text = "draw")
         }
     }
 }
