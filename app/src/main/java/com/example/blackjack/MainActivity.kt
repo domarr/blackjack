@@ -51,6 +51,13 @@ class DataManager : ViewModel() {
         val drawnCard = cardList.removeAt(index)
         playerList.add(drawnCard)
     }
+
+    fun drawDealerCard(){
+        if (cardList.isEmpty()) return
+        val index = Random.nextInt(0 until cardList.size)
+        val drawnCard = cardList.removeAt(index)
+        dealerList.add(drawnCard)
+    }
 }
 
 class MainActivity : ComponentActivity() {
