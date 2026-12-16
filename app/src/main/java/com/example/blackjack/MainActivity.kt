@@ -13,6 +13,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -41,8 +42,9 @@ class DataManager : ViewModel() {
         shuffle()
     }
     val dealerList = mutableStateListOf<Int>()
+    var turnCount by mutableIntStateOf(0);
     val playerList = mutableStateListOf<Int>()
-    var currentTurn by mutableStateOf(Turn.PLAYER)
+    var currentTurn by mutableStateOf(Turn.DEALER)
         private set
 
     fun drawPlayerCard() {
@@ -50,6 +52,7 @@ class DataManager : ViewModel() {
         val index = Random.nextInt(0 until cardList.size)
         val drawnCard = cardList.removeAt(index)
         playerList.add(drawnCard)
+        turnCount += 1
     }
 
     fun drawDealerCard(){
@@ -57,6 +60,7 @@ class DataManager : ViewModel() {
         val index = Random.nextInt(0 until cardList.size)
         val drawnCard = cardList.removeAt(index)
         dealerList.add(drawnCard)
+        turnCount += 1
     }
 }
 
@@ -122,7 +126,7 @@ fun GameScreen(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(text = "Turn: ${dataManager.currentTurn}")
+        Text(text = "Turn: ${dataManager.currentTurn} ${dataManager.turnCount}")
         Text(text = "Player cards: ${dataManager.playerList}")
         Text(text = "Dealer cards: ${dataManager.dealerList}")
         Text(text = "Deck remaining: ${dataManager.cardList.size}")
@@ -131,6 +135,9 @@ fun GameScreen(
         }
         Button(onClick = { dataManager.drawPlayerCard() }) {
             Text(text = "draw")
+        }
+        if (dataManager.turnCount == 0 || dataManager.turnCount == 1){
+            dataManager.drawDealerCard()
         }
     }
 }
