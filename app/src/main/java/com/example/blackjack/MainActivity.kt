@@ -177,9 +177,6 @@ fun GameScreen(
         Button(onClick = { dataManager.drawPlayerCard() }) {
             Text(text = "draw")
         }
-        Button(onClick = { dataManager.reset() }) {
-            Text(text = "reset")
-        }
     }
 }
 
