@@ -12,6 +12,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -28,7 +29,6 @@ import androidx.navigation.compose.rememberNavController
 import com.example.blackjack.ui.theme.BlackjackTheme
 import kotlin.random.Random
 import kotlin.random.nextInt
-import kotlin.ranges.until
 
 enum class Turn { PLAYER, DEALER }
 
@@ -59,7 +59,7 @@ class DataManager : ViewModel() {
         turnCount += 1
     }
 
-    fun drawDealerCard(){
+    fun drawDealerCard() {
         if (cardList.isEmpty()) return
         val index = Random.nextInt(0 until cardList.size)
         val drawnCard = cardList.removeAt(index)
@@ -67,7 +67,7 @@ class DataManager : ViewModel() {
         turnCount += 1
     }
 
-    fun reset(){
+    fun reset() {
         cardList.clear()
         cardList.addAll(createDeck())
         dealerList.clear()
@@ -103,6 +103,18 @@ class MainActivity : ComponentActivity() {
                                 dataManager = dataManager
                             )
                         }
+                        composable("dealerloss") {
+                            DealerLossScreen(
+                                navController = navigationController,
+                                dataManager = dataManager
+                            )
+                        }
+                        composable("playerloss") {
+                            PlayerLossScreen(
+                                navController = navigationController,
+                                dataManager = dataManager
+                            )
+                        }
                     }
                 }
             }
@@ -134,13 +146,29 @@ fun GameScreen(
     navController: NavController,
     dataManager: DataManager
 ) {
+    val playerScore = dataManager.playerList.sum()
+
+    LaunchedEffect(dataManager.turnCount) {
+        if (dataManager.turnCount == 0 || dataManager.turnCount == 1) {
+            dataManager.drawDealerCard()
+        }
+    }
+
+    LaunchedEffect(playerScore) {
+        if (isBust(playerScore)) {
+            navController.navigate("playerloss") {
+                popUpTo("game") { inclusive = true }
+            }
+        }
+    }
+
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(text = "Turn: ${dataManager.currentTurn} ${dataManager.turnCount}")
-        Text(text = "Player cards: ${dataManager.playerList}")
+        Text(text = "Player cards: ${dataManager.playerList} (Total: $playerScore)")
         Text(text = "Dealer cards: ${dataManager.dealerList}")
         Text(text = "Deck remaining: ${dataManager.cardList.size}")
         Button(onClick = { navController.navigate("title") }) {
@@ -149,11 +177,56 @@ fun GameScreen(
         Button(onClick = { dataManager.drawPlayerCard() }) {
             Text(text = "draw")
         }
-        Button(onClick = {dataManager.reset()}) {
+        Button(onClick = { dataManager.reset() }) {
             Text(text = "reset")
         }
-        if (dataManager.turnCount == 0 || dataManager.turnCount == 1){
-            dataManager.drawDealerCard()
+    }
+}
+
+@Composable
+fun PlayerLossScreen(
+    navController: NavController,
+    dataManager: DataManager
+) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(text = "Player Bust!")
+        Button(
+            onClick = {
+                dataManager.reset()
+                navController.navigate("game") {
+                    popUpTo("playerloss") { inclusive = true }
+                }
+            }
+        ) {
+            Text(text = "Play Again")
+        }
+    }
+}
+
+@Composable
+fun DealerLossScreen(
+    navController: NavController,
+    dataManager: DataManager
+) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(text = "Dealer Bust!")
+        Button(
+            onClick = {
+                dataManager.reset()
+                navController.navigate("game") {
+                    popUpTo("dealerloss") { inclusive = true }
+                }
+            }
+        ) {
+            Text(text = "Play Again")
         }
     }
 }
