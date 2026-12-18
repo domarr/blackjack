@@ -34,6 +34,15 @@ enum class Turn { PLAYER, DEALER }
 
 class DataManager : ViewModel() {
     val cardList = mutableStateListOf<Int>().apply {
+        addAll(createDeck())
+    }
+    val dealerList = mutableStateListOf<Int>()
+    var turnCount by mutableIntStateOf(0)
+    val playerList = mutableStateListOf<Int>()
+    var currentTurn by mutableStateOf(Turn.DEALER)
+        private set
+
+    private fun createDeck(): List<Int> = buildList {
         repeat(4) { // 4 suits
             add(1) // ace = 1
             addAll(2..10)
@@ -41,11 +50,6 @@ class DataManager : ViewModel() {
         }
         shuffle()
     }
-    val dealerList = mutableStateListOf<Int>()
-    var turnCount by mutableIntStateOf(0);
-    val playerList = mutableStateListOf<Int>()
-    var currentTurn by mutableStateOf(Turn.DEALER)
-        private set
 
     fun drawPlayerCard() {
         if (cardList.isEmpty()) return
@@ -61,6 +65,15 @@ class DataManager : ViewModel() {
         val drawnCard = cardList.removeAt(index)
         dealerList.add(drawnCard)
         turnCount += 1
+    }
+
+    fun reset(){
+        cardList.clear()
+        cardList.addAll(createDeck())
+        dealerList.clear()
+        playerList.clear()
+        turnCount = 0
+        currentTurn = Turn.DEALER
     }
 }
 
@@ -135,6 +148,9 @@ fun GameScreen(
         }
         Button(onClick = { dataManager.drawPlayerCard() }) {
             Text(text = "draw")
+        }
+        Button(onClick = {dataManager.reset()}) {
+            Text(text = "reset")
         }
         if (dataManager.turnCount == 0 || dataManager.turnCount == 1){
             dataManager.drawDealerCard()
