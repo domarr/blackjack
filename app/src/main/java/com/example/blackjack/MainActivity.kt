@@ -53,18 +53,22 @@ class DataManager : ViewModel() {
 
     fun drawPlayerCard() {
         if (cardList.isEmpty()) return
-        val index = Random.nextInt(0 until cardList.size)
+        val index = Random.nextInt(cardList.indices)
         val drawnCard = cardList.removeAt(index)
         playerList.add(drawnCard)
         turnCount += 1
+        currentTurn = Turn.DEALER
     }
 
-    fun drawDealerCard() {
+    fun drawDealerCard(start : Boolean) {
         if (cardList.isEmpty()) return
         val index = Random.nextInt(0 until cardList.size)
         val drawnCard = cardList.removeAt(index)
         dealerList.add(drawnCard)
         turnCount += 1
+        if(!start){
+            currentTurn = Turn.PLAYER
+        }
     }
 
     fun reset() {
@@ -74,6 +78,12 @@ class DataManager : ViewModel() {
         playerList.clear()
         turnCount = 0
         currentTurn = Turn.DEALER
+    }
+
+    fun stand(){
+        turnCount += 1
+        currentTurn = Turn.DEALER
+        drawDealerCard(start = false)
     }
 }
 
@@ -147,16 +157,25 @@ fun GameScreen(
     dataManager: DataManager
 ) {
     val playerScore = dataManager.playerList.sum()
+    val dealerScore = dataManager.dealerList.sum()
 
     LaunchedEffect(dataManager.turnCount) {
         if (dataManager.turnCount == 0 || dataManager.turnCount == 1) {
-            dataManager.drawDealerCard()
+            dataManager.drawDealerCard(start = true)
         }
     }
 
     LaunchedEffect(playerScore) {
         if (isBust(playerScore)) {
             navController.navigate("playerloss") {
+                popUpTo("game") { inclusive = true }
+            }
+        }
+    }
+
+    LaunchedEffect(dealerScore) {
+        if (isBust(dealerScore)) {
+            navController.navigate("dealerloss") {
                 popUpTo("game") { inclusive = true }
             }
         }
@@ -176,6 +195,9 @@ fun GameScreen(
         }
         Button(onClick = { dataManager.drawPlayerCard() }) {
             Text(text = "draw")
+        }
+        Button(onClick = { dataManager.stand() }) {
+            Text(text = "stand")
         }
     }
 }
