@@ -41,6 +41,8 @@ class DataManager : ViewModel() {
     val playerList = mutableStateListOf<Int>()
     var currentTurn by mutableStateOf(Turn.DEALER)
         private set
+    var isStanding by mutableStateOf(false)
+        private set
 
     private fun createDeck(): List<Int> = buildList {
         repeat(4) { // 4 suits
@@ -52,22 +54,23 @@ class DataManager : ViewModel() {
     }
 
     fun drawPlayerCard() {
-        if (cardList.isEmpty()) return
+        if (cardList.isEmpty() || isStanding) return
         val index = Random.nextInt(cardList.indices)
         val drawnCard = cardList.removeAt(index)
         playerList.add(drawnCard)
         turnCount += 1
-        currentTurn = Turn.DEALER
     }
 
-    fun drawDealerCard(start : Boolean) {
+    fun drawDealerCard(start: Boolean) {
         if (cardList.isEmpty()) return
-        val index = Random.nextInt(0 until cardList.size)
+        val index = Random.nextInt(cardList.indices)
         val drawnCard = cardList.removeAt(index)
         dealerList.add(drawnCard)
         turnCount += 1
-        if(!start){
-            currentTurn = Turn.PLAYER
+        if (!start || turnCount >= 2) {
+            if (!isStanding) {
+                currentTurn = Turn.PLAYER
+            }
         }
     }
 
@@ -77,13 +80,13 @@ class DataManager : ViewModel() {
         dealerList.clear()
         playerList.clear()
         turnCount = 0
+        isStanding = false
         currentTurn = Turn.DEALER
     }
 
-    fun stand(){
-        turnCount += 1
+    fun stand() {
+        isStanding = true
         currentTurn = Turn.DEALER
-        drawDealerCard(start = false)
     }
 }
 
@@ -134,6 +137,11 @@ class MainActivity : ComponentActivity() {
 
 fun isBust(score: Int): Boolean = score > 21
 
+fun readnicely(list: List<Any>): String {
+    if (list.isEmpty()) return ""
+    return list.joinToString(", ")
+}
+
 @Composable
 fun TitleScreen(
     navController: NavController,
@@ -145,7 +153,10 @@ fun TitleScreen(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(text = "Blackjack")
-        Button(onClick = { navController.navigate("game") }) {
+        Button(onClick = {
+            dataManager.reset()
+            navController.navigate("game")
+        }) {
             Text(text = "Start Game")
         }
     }
@@ -158,6 +169,9 @@ fun GameScreen(
 ) {
     val playerScore = dataManager.playerList.sum()
     val dealerScore = dataManager.dealerList.sum()
+    val dealerFirstCard = dataManager.dealerList.firstOrNull()
+    val dealerCardsText = if (dealerFirstCard != null) "$dealerFirstCard, ?" else "?"
+    val visibleDealerScore = dealerFirstCard ?: 0
 
     LaunchedEffect(dataManager.turnCount) {
         if (dataManager.turnCount == 0 || dataManager.turnCount == 1) {
@@ -165,38 +179,65 @@ fun GameScreen(
         }
     }
 
-    LaunchedEffect(playerScore) {
+    LaunchedEffect(dataManager.currentTurn, dataManager.isStanding, dealerScore) {
+        if (dataManager.currentTurn == Turn.DEALER && dataManager.turnCount >= 2) {
+            if (dataManager.isStanding) {
+                if (dealerScore < 17 && !isBust(dealerScore) && !isBust(playerScore)) {
+                    dataManager.drawDealerCard(start = false)
+                }
+            } else {
+                if (!isBust(playerScore)) {
+                    dataManager.drawDealerCard(start = false)
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(playerScore, dealerScore, dataManager.currentTurn, dataManager.isStanding) {
+        if (navController.currentDestination?.route != "game") return@LaunchedEffect
+
         if (isBust(playerScore)) {
             navController.navigate("playerloss") {
                 popUpTo("game") { inclusive = true }
             }
-        }
-    }
-
-    LaunchedEffect(dealerScore) {
-        if (isBust(dealerScore)) {
+        } else if (isBust(dealerScore)) {
             navController.navigate("dealerloss") {
                 popUpTo("game") { inclusive = true }
             }
+        } else if (dataManager.isStanding && (dealerScore >= 17 || dataManager.cardList.isEmpty())) {
+            if (playerScore > dealerScore) {
+                navController.navigate("dealerloss") {
+                    popUpTo("game") { inclusive = true }
+                }
+            } else {
+                navController.navigate("playerloss") {
+                    popUpTo("game") { inclusive = true }
+                }
+            }
         }
     }
-
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(text = "Turn: ${dataManager.currentTurn} ${dataManager.turnCount}")
-        Text(text = "Player cards: ${dataManager.playerList} (Total: $playerScore)")
-        Text(text = "Dealer cards: ${dataManager.dealerList}")
+        Text(text = "Player cards: ${readnicely(dataManager.playerList)} (Total: $playerScore)")
+        Text(text = "Dealer cards: $dealerCardsText (Total: $visibleDealerScore)")
         Text(text = "Deck remaining: ${dataManager.cardList.size}")
         Button(onClick = { navController.navigate("title") }) {
             Text(text = "Back to Title")
         }
-        Button(onClick = { dataManager.drawPlayerCard() }) {
+        Button(
+            onClick = { dataManager.drawPlayerCard() },
+            enabled = dataManager.currentTurn == Turn.PLAYER && !dataManager.isStanding
+        ) {
             Text(text = "draw")
         }
-        Button(onClick = { dataManager.stand() }) {
+        Button(
+            onClick = { dataManager.stand() },
+            enabled = dataManager.currentTurn == Turn.PLAYER && !dataManager.isStanding
+        ) {
             Text(text = "stand")
         }
     }
@@ -212,7 +253,9 @@ fun PlayerLossScreen(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(text = "Player Bust!")
+        Text(text = "Player Lost!")
+        Text(text = "Player hand: ${dataManager.playerList.sum()} (${readnicely(dataManager.playerList)})")
+        Text(text = "Dealer hand: ${dataManager.dealerList.sum()} (${readnicely(dataManager.dealerList)})")
         Button(
             onClick = {
                 dataManager.reset()
@@ -236,7 +279,9 @@ fun DealerLossScreen(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(text = "Dealer Bust!")
+        Text(text = "Dealer Lost!")
+        Text(text = "Player hand: ${dataManager.playerList.sum()} (${readnicely(dataManager.playerList)})")
+        Text(text = "Dealer hand: ${dataManager.dealerList.sum()} (${readnicely(dataManager.dealerList)})")
         Button(
             onClick = {
                 dataManager.reset()
