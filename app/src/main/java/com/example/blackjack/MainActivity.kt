@@ -4,12 +4,22 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,6 +30,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
@@ -37,6 +49,7 @@ class DataManager : ViewModel() {
         addAll(createDeck())
     }
     val dealerList = mutableStateListOf<Int>()
+    var gameOver by mutableStateOf(false)
     var turnCount by mutableIntStateOf(0)
     val playerList = mutableStateListOf<Int>()
     var currentTurn by mutableStateOf(Turn.DEALER)
@@ -62,11 +75,13 @@ class DataManager : ViewModel() {
     }
 
     fun drawDealerCard(start: Boolean) {
-        if (cardList.isEmpty()) return
+        if (cardList.isEmpty() || gameOver) return
+
         val index = Random.nextInt(cardList.indices)
         val drawnCard = cardList.removeAt(index)
         dealerList.add(drawnCard)
         turnCount += 1
+
         if (!start || turnCount >= 2) {
             if (!isStanding) {
                 currentTurn = Turn.PLAYER
@@ -74,13 +89,14 @@ class DataManager : ViewModel() {
         }
     }
 
-    fun reset() {
+     fun reset() {
         cardList.clear()
         cardList.addAll(createDeck())
         dealerList.clear()
         playerList.clear()
         turnCount = 0
         isStanding = false
+        gameOver = false
         currentTurn = Turn.DEALER
     }
 
@@ -110,19 +126,46 @@ class MainActivity : ComponentActivity() {
                                 dataManager = dataManager
                             )
                         }
-                        composable("game") {
+                        composable(
+                            route = "game",
+                            enterTransition = {
+                                if (initialState.destination.route == "playerloss" || initialState.destination.route == "dealerloss") {
+                                    EnterTransition.None
+                                } else {
+                                    null
+                                }
+                            }
+                        ) {
                             GameScreen(
                                 navController = navigationController,
                                 dataManager = dataManager
                             )
                         }
-                        composable("dealerloss") {
+                        composable(
+                            route = "dealerloss",
+                            exitTransition = {
+                                if (targetState.destination.route == "game") {
+                                    ExitTransition.None
+                                } else {
+                                    null
+                                }
+                            }
+                        ) {
                             DealerLossScreen(
                                 navController = navigationController,
                                 dataManager = dataManager
                             )
                         }
-                        composable("playerloss") {
+                        composable(
+                            route = "playerloss",
+                            exitTransition = {
+                                if (targetState.destination.route == "game") {
+                                    ExitTransition.None
+                                } else {
+                                    null
+                                }
+                            }
+                        ) {
                             PlayerLossScreen(
                                 navController = navigationController,
                                 dataManager = dataManager
@@ -137,9 +180,32 @@ class MainActivity : ComponentActivity() {
 
 fun isBust(score: Int): Boolean = score > 21
 
-fun readnicely(list: List<Any>): String {
-    if (list.isEmpty()) return ""
-    return list.joinToString(", ")
+
+@Composable
+fun PlayingCard(
+    value: String,
+    modifier: Modifier = Modifier,
+    isHidden: Boolean = false
+) {
+    Surface(
+        modifier = modifier
+            .width(48.dp)
+            .height(68.dp),
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shadowElevation = 2.dp
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Text(
+                text = if (isHidden) "?" else value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
 }
 
 @Composable
@@ -152,11 +218,14 @@ fun TitleScreen(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(text = "Blackjack")
-        Button(onClick = {
-            dataManager.reset()
-            navController.navigate("game")
-        }) {
+        Text(text = "Blackjack", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+        Button(
+            onClick = {
+                dataManager.reset()
+                navController.navigate("game")
+            },
+            modifier = Modifier.padding(top = 16.dp)
+        ) {
             Text(text = "Start Game")
         }
     }
@@ -170,7 +239,6 @@ fun GameScreen(
     val playerScore = dataManager.playerList.sum()
     val dealerScore = dataManager.dealerList.sum()
     val dealerFirstCard = dataManager.dealerList.firstOrNull()
-    val dealerCardsText = if (dealerFirstCard != null) "$dealerFirstCard, ?" else "?"
     val visibleDealerScore = dealerFirstCard ?: 0
 
     LaunchedEffect(dataManager.turnCount) {
@@ -197,48 +265,117 @@ fun GameScreen(
         if (navController.currentDestination?.route != "game") return@LaunchedEffect
 
         if (isBust(playerScore)) {
+            dataManager.gameOver = true
             navController.navigate("playerloss") {
-                popUpTo("game") { inclusive = true }
             }
         } else if (isBust(dealerScore)) {
+            dataManager.gameOver = true
             navController.navigate("dealerloss") {
-                popUpTo("game") { inclusive = true }
             }
         } else if (dataManager.isStanding && (dealerScore >= 17 || dataManager.cardList.isEmpty())) {
             if (playerScore > dealerScore) {
+                dataManager.gameOver = true
                 navController.navigate("dealerloss") {
-                    popUpTo("game") { inclusive = true }
                 }
             } else {
+                dataManager.gameOver = true
                 navController.navigate("playerloss") {
-                    popUpTo("game") { inclusive = true }
                 }
             }
         }
     }
+
     Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(text = "Turn: ${dataManager.currentTurn} ${dataManager.turnCount}")
-        Text(text = "Player cards: ${readnicely(dataManager.playerList)} (Total: $playerScore)")
-        Text(text = "Dealer cards: $dealerCardsText (Total: $visibleDealerScore)")
-        Text(text = "Deck remaining: ${dataManager.cardList.size}")
-        Button(onClick = { navController.navigate("title") }) {
-            Text(text = "Back to Title")
-        }
-        Button(
-            onClick = { dataManager.drawPlayerCard() },
-            enabled = dataManager.currentTurn == Turn.PLAYER && !dataManager.isStanding
+        // Top Row
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(top = 16.dp)
         ) {
-            Text(text = "draw")
+            Text(
+                text = "Dealer ($visibleDealerScore)",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (dataManager.dealerList.isEmpty()) {
+                    PlayingCard(value = "?", isHidden = true)
+                } else {
+                    dataManager.dealerList.forEachIndexed { index, card ->
+                        if (index == 0) {
+                            PlayingCard(value = "$card")
+                        } else {
+                            PlayingCard(value = "?", isHidden = true)
+                        }
+                    }
+                }
+            }
         }
-        Button(
-            onClick = { dataManager.stand() },
-            enabled = dataManager.currentTurn == Turn.PLAYER && !dataManager.isStanding
+
+        // Middle Info
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(text = "stand")
+            Text(
+                text = "Deck: ${dataManager.cardList.size}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        // Bottom Row: Player Section
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.padding(bottom = 16.dp)
+        ) {
+            Text(
+                text = "Player ($playerScore)",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (dataManager.playerList.isEmpty()) {
+                    Text(
+                        text = "No cards",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    dataManager.playerList.forEach { card ->
+                        PlayingCard(value = "$card")
+                    }
+                }
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Button(
+                    onClick = { dataManager.drawPlayerCard() },
+                    enabled = dataManager.currentTurn == Turn.PLAYER && !dataManager.isStanding
+                ) {
+                    Text(text = "Draw")
+                }
+                Button(
+                    onClick = { dataManager.stand() },
+                    enabled = dataManager.currentTurn == Turn.PLAYER && !dataManager.isStanding
+                ) {
+                    Text(text = "Stand")
+                }
+            }
         }
     }
 }
@@ -249,20 +386,45 @@ fun PlayerLossScreen(
     dataManager: DataManager
 ) {
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(text = "Player Lost!")
-        Text(text = "Player hand: ${dataManager.playerList.sum()} (${readnicely(dataManager.playerList)})")
-        Text(text = "Dealer hand: ${dataManager.dealerList.sum()} (${readnicely(dataManager.dealerList)})")
+        Text(
+            text = "Player Lost!",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.error
+        )
+        Text(
+            text = "Dealer Hand (${dataManager.dealerList.sum()})",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            dataManager.dealerList.forEach { card ->
+                PlayingCard(value = "$card")
+            }
+        }
+        Text(
+            text = "Player Hand (${dataManager.playerList.sum()})",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            dataManager.playerList.forEach { card ->
+                PlayingCard(value = "$card")
+            }
+        }
         Button(
             onClick = {
                 dataManager.reset()
                 navController.navigate("game") {
-                    popUpTo("playerloss") { inclusive = true }
                 }
-            }
+            },
+            modifier = Modifier.padding(top = 32.dp)
         ) {
             Text(text = "Play Again")
         }
@@ -275,20 +437,45 @@ fun DealerLossScreen(
     dataManager: DataManager
 ) {
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(text = "Dealer Lost!")
-        Text(text = "Player hand: ${dataManager.playerList.sum()} (${readnicely(dataManager.playerList)})")
-        Text(text = "Dealer hand: ${dataManager.dealerList.sum()} (${readnicely(dataManager.dealerList)})")
+        Text(
+            text = "Dealer Lost!",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Text(
+            text = "Dealer Hand (${dataManager.dealerList.sum()})",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            dataManager.dealerList.forEach { card ->
+                PlayingCard(value = "$card")
+            }
+        }
+        Text(
+            text = "Player Hand (${dataManager.playerList.sum()})",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            dataManager.playerList.forEach { card ->
+                PlayingCard(value = "$card")
+            }
+        }
         Button(
             onClick = {
                 dataManager.reset()
                 navController.navigate("game") {
-                    popUpTo("dealerloss") { inclusive = true }
                 }
-            }
+            },
+            modifier = Modifier.padding(top = 32.dp)
         ) {
             Text(text = "Play Again")
         }
