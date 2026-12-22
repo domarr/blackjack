@@ -1,5 +1,7 @@
 package com.example.blackjack
 
+import android.app.Application
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -32,22 +34,107 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModel
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.blackjack.ui.theme.BlackjackTheme
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlin.random.Random
 import kotlin.random.nextInt
 
+private val Context.dataStore by preferencesDataStore(name = "blackjack_datastore")
+
+object GameDataKeys {
+    val CARD_LIST = stringPreferencesKey("card_list")
+    val DEALER_LIST = stringPreferencesKey("dealer_list")
+    val PLAYER_LIST = stringPreferencesKey("player_list")
+    val TURN_COUNT = intPreferencesKey("turn_count")
+    val CURRENT_TURN = stringPreferencesKey("current_turn")
+    val IS_STANDING = booleanPreferencesKey("is_standing")
+    val GAME_OVER = booleanPreferencesKey("game_over")
+    val HAS_SAVED_GAME = booleanPreferencesKey("has_saved_game")
+}
+
+data class SavedGameState(
+    val cardList: List<Int>,
+    val dealerList: List<Int>,
+    val playerList: List<Int>,
+    val turnCount: Int,
+    val currentTurn: Turn,
+    val isStanding: Boolean,
+    val gameOver: Boolean
+)
+
+class GameRepository(private val context: Context) {
+    suspend fun saveGameState(
+        cardList: List<Int>,
+        dealerList: List<Int>,
+        playerList: List<Int>,
+        turnCount: Int,
+        currentTurn: Turn,
+        isStanding: Boolean,
+        gameOver: Boolean
+    ) {
+        context.dataStore.edit { prefs ->
+            prefs[GameDataKeys.CARD_LIST] = cardList.joinToString(",")
+            prefs[GameDataKeys.DEALER_LIST] = dealerList.joinToString(",")
+            prefs[GameDataKeys.PLAYER_LIST] = playerList.joinToString(",")
+            prefs[GameDataKeys.TURN_COUNT] = turnCount
+            prefs[GameDataKeys.CURRENT_TURN] = currentTurn.name
+            prefs[GameDataKeys.IS_STANDING] = isStanding
+            prefs[GameDataKeys.GAME_OVER] = gameOver
+            prefs[GameDataKeys.HAS_SAVED_GAME] = true
+        }
+    }
+
+    suspend fun loadGameState(): SavedGameState? {
+        val prefs = context.dataStore.data.first()
+        if (prefs[GameDataKeys.HAS_SAVED_GAME] != true) return null
+
+        fun parseList(key: Preferences.Key<String>): List<Int> {
+            val str = prefs[key] ?: ""
+            if (str.isBlank()) return emptyList()
+            return str.split(",").mapNotNull { it.trim().toIntOrNull() }
+        }
+
+        val cardList = parseList(GameDataKeys.CARD_LIST)
+        val dealerList = parseList(GameDataKeys.DEALER_LIST)
+        val playerList = parseList(GameDataKeys.PLAYER_LIST)
+        val turnCount = prefs[GameDataKeys.TURN_COUNT] ?: 0
+        val currentTurnStr = prefs[GameDataKeys.CURRENT_TURN] ?: Turn.DEALER.name
+        val currentTurn = try { Turn.valueOf(currentTurnStr) } catch (_: Exception) { Turn.DEALER }
+        val isStanding = prefs[GameDataKeys.IS_STANDING] ?: false
+        val gameOver = prefs[GameDataKeys.GAME_OVER] ?: false
+
+        return SavedGameState(
+            cardList = cardList,
+            dealerList = dealerList,
+            playerList = playerList,
+            turnCount = turnCount,
+            currentTurn = currentTurn,
+            isStanding = isStanding,
+            gameOver = gameOver
+        )
+    }
+}
+
 enum class Turn { PLAYER, DEALER }
 
-class DataManager : ViewModel() {
-    val cardList = mutableStateListOf<Int>().apply {
-        addAll(createDeck())
-    }
+class DataManager(application: Application) : AndroidViewModel(application) {
+    private val repository = GameRepository(application)
+
+    val cardList = mutableStateListOf<Int>()
     val dealerList = mutableStateListOf<Int>()
     var gameOver by mutableStateOf(false)
     var turnCount by mutableIntStateOf(0)
@@ -56,6 +143,46 @@ class DataManager : ViewModel() {
         private set
     var isStanding by mutableStateOf(false)
         private set
+    var isLoaded by mutableStateOf(false)
+        private set
+    var hasSavedGame by mutableStateOf(false)
+        private set
+
+    init {
+        viewModelScope.launch {
+            val savedState = repository.loadGameState()
+            if (savedState != null && savedState.cardList.isNotEmpty() && (savedState.playerList.isNotEmpty() || savedState.dealerList.isNotEmpty())) {
+                cardList.clear()
+                cardList.addAll(savedState.cardList)
+                dealerList.clear()
+                dealerList.addAll(savedState.dealerList)
+                playerList.clear()
+                playerList.addAll(savedState.playerList)
+                turnCount = savedState.turnCount
+                currentTurn = savedState.currentTurn
+                isStanding = savedState.isStanding
+                gameOver = savedState.gameOver
+                hasSavedGame = !savedState.gameOver
+            } else {
+                reset()
+            }
+            isLoaded = true
+        }
+    }
+
+    private fun persistState() {
+        viewModelScope.launch {
+            repository.saveGameState(
+                cardList = cardList.toList(),
+                dealerList = dealerList.toList(),
+                playerList = playerList.toList(),
+                turnCount = turnCount,
+                currentTurn = currentTurn,
+                isStanding = isStanding,
+                gameOver = gameOver
+            )
+        }
+    }
 
     private fun createDeck(): List<Int> = buildList {
         repeat(4) { // 4 suits
@@ -72,6 +199,7 @@ class DataManager : ViewModel() {
         val drawnCard = cardList.removeAt(index)
         playerList.add(drawnCard)
         turnCount += 1
+        persistState()
     }
 
     fun drawDealerCard(start: Boolean) {
@@ -87,9 +215,10 @@ class DataManager : ViewModel() {
                 currentTurn = Turn.PLAYER
             }
         }
+        persistState()
     }
 
-     fun reset() {
+    fun reset() {
         cardList.clear()
         cardList.addAll(createDeck())
         dealerList.clear()
@@ -97,12 +226,15 @@ class DataManager : ViewModel() {
         turnCount = 0
         isStanding = false
         gameOver = false
+        hasSavedGame = true
         currentTurn = Turn.DEALER
+        persistState()
     }
 
     fun stand() {
         isStanding = true
         currentTurn = Turn.DEALER
+        persistState()
     }
 }
 
@@ -213,12 +345,28 @@ fun TitleScreen(
     navController: NavController,
     dataManager: DataManager
 ) {
+    LaunchedEffect(dataManager.isLoaded) {
+        if (dataManager.isLoaded && dataManager.hasSavedGame) {
+            navController.navigate("game")
+        }
+    }
+
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(text = "Blackjack", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+
+        if (dataManager.hasSavedGame) {
+            Button(
+                onClick = { navController.navigate("game") },
+                modifier = Modifier.padding(top = 16.dp)
+            ) {
+                Text(text = "Continue Game")
+            }
+        }
+
         Button(
             onClick = {
                 dataManager.reset()
@@ -226,7 +374,7 @@ fun TitleScreen(
             },
             modifier = Modifier.padding(top = 16.dp)
         ) {
-            Text(text = "Start Game")
+            Text(text = if (dataManager.hasSavedGame) "New Game" else "Start Game")
         }
     }
 }
