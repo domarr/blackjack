@@ -440,7 +440,7 @@ fun GameScreen(
         verticalArrangement = Arrangement.SpaceBetween,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Top Row
+        // Dealer Section
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -481,7 +481,7 @@ fun GameScreen(
             )
         }
 
-        // Bottom Row: Player Section
+        // Player Section
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
