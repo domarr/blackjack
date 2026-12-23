@@ -345,11 +345,7 @@ fun TitleScreen(
     navController: NavController,
     dataManager: DataManager
 ) {
-    LaunchedEffect(dataManager.isLoaded) {
-        if (dataManager.isLoaded && dataManager.hasSavedGame) {
-            navController.navigate("game")
-        }
-    }
+
 
     Column(
         modifier = Modifier.fillMaxSize(),
